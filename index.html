@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Editor de genograma</title>
+<style>
+:root{--bg:#eef2f6;--panel:#fff;--ink:#14213d;--mut:#5b6b82;--line:#14213d;--acc:#0b7a75;--bd:#ccd5e0;--fill:#fff;--ref:#d9480f;--refbg:#ffe8d6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1722;--panel:#18222f;--ink:#e6edf5;--mut:#93a3b8;--line:#d5dfeb;--acc:#3fc1b8;--bd:#2c3a4c;--fill:#18222f;--ref:#ffa94d;--refbg:#3b2a1a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1722;--panel:#18222f;--ink:#e6edf5;--mut:#93a3b8;--line:#d5dfeb;--acc:#3fc1b8;--bd:#2c3a4c;--fill:#18222f;--ref:#ffa94d;--refbg:#3b2a1a}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-wrap:wrap;min-height:100vh}
+aside{width:320px;max-width:100%;background:var(--panel);border-right:1px solid var(--bd);padding:16px;overflow:auto}
+main{flex:1;min-width:0;overflow:hidden;height:100vh;position:relative}
+h1{font-size:19px;margin:0 0 4px}h2{font-size:14px;margin:16px 0 6px}
+p.s{color:var(--mut);margin:0 0 8px;font-size:13px}
+label{display:block;font-size:13px;color:var(--mut);margin:6px 0 2px}
+input[type=text],input[type=number],select{width:100%;padding:7px 8px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.chk{display:flex;align-items:center;gap:6px;color:var(--ink);margin:6px 0}
+button{font:inherit;padding:7px 10px;border:1px solid var(--bd);background:var(--bg);color:var(--ink);border-radius:6px;cursor:pointer;margin:3px 3px 0 0}
+button:hover{border-color:var(--acc)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}button.d{color:#c0392b}
+.box{border:1px solid var(--bd);border-radius:8px;padding:10px;margin-top:10px}
+svg{display:block;touch-action:none;width:100%;height:100%;cursor:grab}
+.zc{position:absolute;top:10px;right:10px;display:flex;gap:4px;z-index:2}.zc button{background:var(--panel);margin:0}
+svg text{fill:var(--ink);font-family:inherit}
+.leg{font-size:12px;color:var(--mut);margin-top:14px}
+@media(max-width:760px){aside{width:100%;border-right:0;border-bottom:1px solid var(--bd)}main{height:72vh}}
+</style>
+</head>
+<body>
+<aside>
+<h1>Editor de genograma</h1>
+<p class="s">Arraste as pessoas para posicioná-las e arraste o fundo para mover a câmera. Zoom com a roda do mouse, pinça ou os botões do quadro. Clique para selecionar (Shift para selecionar duas). Clique na linha de um casal para selecioná-lo.</p>
+<div class="row"><button class="p" data-a="new">Nova pessoa</button><button data-a="sample">Exemplo</button></div>
+<div class="row"><button data-a="sort">Ordenar irmãos por idade</button><button class="d" data-a="clear">Limpar tudo</button></div>
+<div id="panel"></div>
+<div class="leg">Quadrado = homem · círculo = mulher · X = falecido(a) · borda dupla laranja = pessoa de referência (só pode haver uma) · linha tracejada ao filho = adotivo(a). Os irmãos ficam do mais velho (esquerda) ao mais novo (direita) ao usar “Ordenar irmãos por idade”. As alterações ficam salvas neste navegador.</div>
+</aside>
+<main><div class="zc"><button data-z="in" aria-label="Aproximar">+</button><button data-z="out" aria-label="Afastar">−</button><button data-z="fit">Ajustar à tela</button><button data-z="one">100%</button></div><svg id="cv" xmlns="http://www.w3.org/2000/svg"></svg></main>
+<script>
+var R=28,GAP=170,TOP=70,ROM=['I','II','III','IV','V','VI','VII','VIII','IX','X'];
+var S={p:[],c:[],n:1},sel={ids:[],cid:null},drag=null,pan=null,view={x:40,y:20,k:1},cv=document.getElementById('cv'),pn=document.getElementById('panel');
+var NS='http://www.w3.org/2000/svg';
+function save(){try{localStorage.setItem('geno1',JSON.stringify(S))}catch(e){}}
+function load(){try{var d=localStorage.getItem('geno1');if(d){S=JSON.parse(d);var fm=false;S.p.forEach(function(q){if(q.me){if(fm)q.me=false;fm=true}})}}catch(e){}}
+function P(id){return S.p.find(function(x){return x.id===id})}
+function C(id){return S.c.find(function(x){return x.id===id})}
+function nid(){return S.n++}
+function free(gen,x){var ok=false;while(!ok){ok=true;for(var i=0;i<S.p.length;i++){var q=S.p[i];if(q.gen===gen&&Math.abs(q.x-x)<100){x+=110;ok=false;break}}}return x}
+function addPerson(o){var p={id:nid(),name:o.name||'',sex:o.sex||'m',age:o.age===undefined?'':o.age,dead:!!o.dead,me:!!o.me,x:0,gen:o.gen||0,parent:null,kind:o.kind||'bio'};p.x=free(p.gen,o.x===undefined?100:o.x);S.p.push(p);return p}
+function link(a,b,t){var c={id:nid(),a:a.id,b:b.id,type:t||'m'};b.gen=a.gen;S.c.push(c);return c}
+function couplesOf(p){return S.c.filter(function(c){return c.a===p.id||c.b===p.id})}
+function addPartner(p,o){var q=addPerson({sex:p.sex==='m'?'f':'m',gen:p.gen,x:p.x+130,name:o&&o.name,age:o&&o.age});return link(p,q,'m')}
+function addChild(c,o){var a=P(c.a),b=P(c.b),mx=(a.x+b.x)/2;var k=addPerson({gen:a.gen+1,x:mx,sex:o.sex,kind:o.kind,name:o.name,age:o.age});k.parent=c.id;return k}
+function addParents(p){if(p.parent)return;var f=addPerson({sex:'m',gen:p.gen-1,x:p.x-65}),m=addPerson({sex:'f',gen:p.gen-1,x:p.x+65});var c=link(f,m,'m');p.parent=c.id}
+function delPerson(p){S.c.filter(function(c){return c.a===p.id||c.b===p.id}).forEach(delCouple);S.p=S.p.filter(function(x){return x!==p})}
+function delCouple(c){S.p.forEach(function(k){if(k.parent===c.id)k.parent=null});S.c=S.c.filter(function(x){return x!==c})}
+function sortSib(){S.c.forEach(function(c){var ks=S.p.filter(function(k){return k.parent===c.id});if(ks.length<2)return;ks.sort(function(u,v){var a=u.age===''?-1:+u.age,b=v.age===''?-1:+v.age;return b-a});var mx=(P(c.a).x+P(c.b).x)/2,w=(ks.length-1)*110;ks.forEach(function(k,i){k.x=mx-w/2+i*110})})}
+function sample(){S={p:[],c:[],n:1};var av=addPerson({sex:'m',age:72,name:'Carlos',x:260}),avo=addPerson({sex:'f',age:70,name:'Lúcia',x:390,gen:0});var c1=link(av,avo,'m');
+var pai=addChild(c1,{sex:'m',age:46,name:'Marcos',kind:'bio'}),tia=addChild(c1,{sex:'f',age:42,name:'Rita',kind:'bio'});
+var mae=addPerson({sex:'f',age:44,name:'Ana',gen:1,x:pai.x+130});var c2=link(pai,mae,'d');
+var nova=addPerson({sex:'f',age:40,name:'Paula',gen:1,x:pai.x-130});var c3=link(pai,nova,'u');
+S.p.forEach(function(p){});var eu=addChild(c2,{sex:'f',age:18,name:'Eu',kind:'bio'});eu.me=true;addChild(c2,{sex:'m',age:21,name:'João',kind:'bio'});var ad=addChild(c3,{sex:'m',age:8,name:'Davi',kind:'adopt'});
+tia.dead=false;av.dead=true;sortSib();sel={ids:[],cid:null}}
+
+function minGen(){var m=0;S.p.forEach(function(p){if(p.gen<m)m=p.gen});return m}
+function yOf(g){return (g-minGen())*GAP+TOP}
+function el(t,a,txt){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;return e}
+function ids(){var m={};var g={};S.p.forEach(function(p){(g[p.gen]=g[p.gen]||[]).push(p)});Object.keys(g).forEach(function(k){g[k].sort(function(a,b){return a.x-b.x}).forEach(function(p,i){m[p.id]=(ROM[+k-minGen()]||'?')+'-'+(i+1)})});return m}
+
+function render(){
+ cv.innerHTML='';var mg=minGen(),mxg=0,mxx=900;S.p.forEach(function(p){if(p.gen>mxg)mxg=p.gen;if(p.x+160>mxx)mxx=p.x+160});
+ 
+ for(var g=mg;g<=mxg;g++){cv.appendChild(el('line',{x1:-20000,x2:20000,y1:yOf(g),y2:yOf(g),stroke:'var(--bd)','stroke-dasharray':'2 6'}));cv.appendChild(el('text',{x:(14-view.x)/view.k,y:yOf(g)-8,'font-size':13/view.k,'font-weight':600,style:'fill:var(--mut)'},ROM[g-mg]||'?'))}
+ S.c.forEach(function(c){var a=P(c.a),b=P(c.b);if(!a||!b)return;var l=a.x<b.x?a:b,r=a.x<b.x?b:a,y=yOf(a.gen),mx=(a.x+b.x)/2,on=sel.cid===c.id,col=on?'var(--acc)':'var(--line)',w=on?3:2;
+  cv.appendChild(el('line',{x1:l.x+R,x2:r.x-R,y1:y,y2:y,stroke:col,'stroke-width':w,'stroke-dasharray':c.type==='u'?'7 5':'none'}));
+  if(c.type==='s'||c.type==='d'){[0,c.type==='d'?9:null].forEach(function(o){if(o===null)return;cv.appendChild(el('line',{x1:mx-5+o-5,x2:mx+5+o-5,y1:y+13,y2:y-13,stroke:col,'stroke-width':2}))})}
+  var hit=el('line',{x1:l.x+R,x2:r.x-R,y1:y,y2:y,stroke:'transparent','stroke-width':16,style:'cursor:pointer'});hit.addEventListener('pointerdown',function(e){e.stopPropagation();sel={ids:[],cid:c.id};render();panel()});cv.appendChild(hit);
+  var ks=S.p.filter(function(k){return k.parent===c.id});if(!ks.length)return;var ky=yOf(ks[0].gen)-R,by=y+(ky-y)*.5,xs=ks.map(function(k){return k.x}).concat([mx]);
+  cv.appendChild(el('line',{x1:mx,x2:mx,y1:y,y2:by,stroke:'var(--line)','stroke-width':2}));
+  cv.appendChild(el('line',{x1:Math.min.apply(0,xs),x2:Math.max.apply(0,xs),y1:by,y2:by,stroke:'var(--line)','stroke-width':2}));
+  ks.forEach(function(k){cv.appendChild(el('line',{x1:k.x,x2:k.x,y1:by,y2:yOf(k.gen)-R,stroke:'var(--line)','stroke-width':2,'stroke-dasharray':k.kind==='adopt'?'6 4':'none'}))})});
+ var id=ids();
+ S.p.forEach(function(p){var y=yOf(p.gen),on=sel.ids.indexOf(p.id)>=0,g=el('g',{style:'cursor:grab'}),st={fill:p.me?'var(--refbg)':'var(--fill)',stroke:on?'var(--acc)':(p.me?'var(--ref)':'var(--line)'),'stroke-width':on?4:(p.me?3:2)};
+  function shape(d){if(p.sex==='m')return el('rect',Object.assign({x:p.x-R-d,y:y-R-d,width:2*(R+d),height:2*(R+d)},st));return el('circle',Object.assign({cx:p.x,cy:y,r:R+d},st))}
+  if(p.me){var o=shape(7);o.setAttribute('fill','none');g.appendChild(o)}g.appendChild(shape(0));
+  if(p.dead){[[-1,-1,1,1],[-1,1,1,-1]].forEach(function(d){g.appendChild(el('line',{x1:p.x+d[0]*(R+8),y1:y+d[1]*(R+8),x2:p.x+d[2]*(R+8),y2:y+d[3]*(R+8),stroke:'var(--line)','stroke-width':2}))})}
+  g.appendChild(el('text',{x:p.x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':600},p.age===''?'':p.age));
+  g.appendChild(el('text',{x:p.x,y:y+R+22,'text-anchor':'middle','font-size':p.me?16:14,'font-weight':p.me?700:400,style:p.me?'fill:var(--ref)':''},p.name));
+  g.appendChild(el('text',{x:p.x-R-4,y:y-R-6,'text-anchor':'end','font-size':11,fill:'var(--mut)'},id[p.id]));
+  g.addEventListener('pointerdown',function(e){e.stopPropagation();var i=sel.ids.indexOf(p.id);if(e.shiftKey){if(i>=0)sel.ids.splice(i,1);else sel.ids=sel.ids.concat([p.id]).slice(-2)}else sel.ids=[p.id];sel.cid=null;drag={p:p,mg:mg,moved:false};try{cv.setPointerCapture(e.pointerId)}catch(x){}render();panel()});
+  cv.appendChild(g)});var w=el('g',{transform:'translate('+view.x+' '+view.y+') scale('+view.k+')'});while(cv.firstChild)w.appendChild(cv.firstChild);cv.appendChild(w)}
+cv.addEventListener('pointermove',function(e){if(pan){view.x=pan.vx+e.clientX-pan.sx;view.y=pan.vy+e.clientY-pan.sy;render();return}if(!drag)return;var r=cv.getBoundingClientRect(),x=(e.clientX-r.left-view.x)/view.k,y=(e.clientY-r.top-view.y)/view.k;drag.moved=true;drag.p.x=Math.max(R+20,Math.round(x/10)*10);drag.p.gen=Math.max(drag.mg-2,Math.round((y-TOP)/GAP)+drag.mg);render()});
+function endDrag(){pan=null;if(drag){drag=null;save();panel()}}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+cv.addEventListener('pointerdown',function(e){sel={ids:[],cid:null};pan={sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};try{cv.setPointerCapture(e.pointerId)}catch(x){}render();panel()});
+function zoomAt(cx,cy,f){var r=cv.getBoundingClientRect(),px=cx-r.left,py=cy-r.top,nk=Math.max(.2,Math.min(3,view.k*f));view.x=px-(px-view.x)*nk/view.k;view.y=py-(py-view.y)*nk/view.k;view.k=nk;render()}
+function fit(){var r=cv.getBoundingClientRect();if(!S.p.length){view={x:40,y:20,k:1};render();return}var x0=1e9,x1=-1e9,g0=1e9,g1=-1e9;S.p.forEach(function(p){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);g0=Math.min(g0,p.gen);g1=Math.max(g1,p.gen)});var ax=x0-R-60,bx=x1+R+60,ay=yOf(g0)-R-40,by=yOf(g1)+R+60,k=Math.max(.2,Math.min(r.width/(bx-ax),r.height/(by-ay),1.2));view={k:k,x:(r.width-(bx-ax)*k)/2-ax*k,y:(r.height-(by-ay)*k)/2-ay*k};render()}
+function out(){var r=cv.getBoundingClientRect();return S.p.some(function(p){var sx=p.x*view.k+view.x,sy=yOf(p.gen)*view.k+view.y;return sx<R||sy<R||sx>r.width-R||sy>r.height-R})}
+cv.addEventListener('wheel',function(e){e.preventDefault();zoomAt(e.clientX,e.clientY,e.deltaY<0?1.12:1/1.12)},{passive:false});
+var pts={},pd=0;
+cv.addEventListener('pointerdown',function(e){pts[e.pointerId]={x:e.clientX,y:e.clientY};pd=0},true);
+cv.addEventListener('pointermove',function(e){if(!pts[e.pointerId])return;pts[e.pointerId]={x:e.clientX,y:e.clientY};var k=Object.keys(pts);if(k.length===2){e.stopImmediatePropagation();drag=null;pan=null;var a=pts[k[0]],b=pts[k[1]],d=Math.hypot(a.x-b.x,a.y-b.y);if(pd)zoomAt((a.x+b.x)/2,(a.y+b.y)/2,d/pd);pd=d}},true);
+function up(e){delete pts[e.pointerId];pd=0}
+cv.addEventListener('pointerup',up,true);cv.addEventListener('pointercancel',up,true);
+document.addEventListener('click',function(e){var z=e.target.getAttribute&&e.target.getAttribute('data-z');if(!z)return;var r=cv.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;if(z==='in')zoomAt(cx,cy,1.25);else if(z==='out')zoomAt(cx,cy,.8);else if(z==='fit')fit();else{view.k=1;view.x=40;view.y=20;render()}});
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
+function opts(list,v){return list.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===v?' selected':'')+'>'+o[1]+'</option>'}).join('')}
+var SX=[['m','Homem (quadrado)'],['f','Mulher (círculo)']],KD=[['bio','Biológico(a)'],['adopt','Adotivo(a)']],TP=[['m','Casamento'],['u','União estável'],['s','Separação'],['d','Divórcio']];
+var newDef={sex:'m',kind:'bio'},clr=false;
+function panel(){var h='',p=sel.ids.length===1?P(sel.ids[0]):null,c=sel.cid?C(sel.cid):null;
+ 
+ if(p){h+='<div class="box"><b>Pessoa selecionada</b><label>Nome</label><input type="text" data-f="name" value="'+esc(p.name)+'"><div class="row"><div><label>Idade</label><input type="number" min="0" data-f="age" value="'+esc(p.age)+'"></div><div><label>Sexo</label><select data-f="sex">'+opts(SX,p.sex)+'</select></div></div>'+
+  (p.parent?'<label>Filiação</label><select data-f="kind">'+opts(KD,p.kind)+'</select>':'')+'<label class="chk"><input type="checkbox" data-f="dead"'+(p.dead?' checked':'')+'> Falecido(a)</label><label class="chk"><input type="checkbox" data-f="me"'+(p.me?' checked':'')+'> Pessoa de referência</label>'+
+  '<button data-a="partner">+ Cônjuge</button><button data-a="child">+ Filho(a)</button>'+(p.parent?'':'<button data-a="parents">+ Pais</button>')+'<button class="d" data-a="delp">Excluir</button></div>'}
+ else if(sel.ids.length===2){h+='<div class="box"><b>Duas pessoas selecionadas</b><label>Tipo de relação</label><select id="lt">'+opts(TP,'m')+'</select><button class="p" data-a="link">Unir como casal</button></div>'}
+ else if(c){h+='<div class="box"><b>Casal selecionado</b><label>Tipo de relação</label><select data-c="type">'+opts(TP,c.type)+'</select><button class="p" data-a="cchild">+ Filho(a)</button><button class="d" data-a="delc">Desfazer casal</button></div>'}
+ else h+='<p class="s" style="margin-top:12px">Selecione uma pessoa ou um casal para editar, ou crie uma nova pessoa.</p>';
+ pn.innerHTML=h}
+function all(a){if(a&&out())fit();save();render();panel()}
+document.addEventListener('click',function(e){var a=e.target.getAttribute&&e.target.getAttribute('data-a');if(!a)return;var p=sel.ids.length===1?P(sel.ids[0]):null,c=sel.cid?C(sel.cid):null;
+ if(a==='new'){var q=addPerson({sex:newDef.sex,gen:minGen(),x:100});sel={ids:[q.id],cid:null}}
+ else if(a==='sample'){sample()}
+ else if(a==='clear'){if(!clr){clr=true;e.target.textContent='Confirmar: apagar tudo';setTimeout(function(){clr=false;e.target.textContent='Limpar tudo'},4000);return}clr=false;e.target.textContent='Limpar tudo';S={p:[],c:[],n:1};sel={ids:[],cid:null}}
+ else if(a==='sort'){sortSib()}
+ else if(a==='partner'&&p){var cc=addPartner(p);sel={ids:[],cid:cc.id}}
+ else if(a==='parents'&&p){addParents(p)}
+ else if(a==='child'&&p){var cs=couplesOf(p),cu=cs.length?cs[cs.length-1]:addPartner(p);var k=addChild(cu,newDef);sel={ids:[k.id],cid:null}}
+ else if(a==='cchild'&&c){var k2=addChild(c,newDef);sel={ids:[k2.id],cid:null}}
+ else if(a==='delp'&&p){delPerson(p);sel={ids:[],cid:null}}
+ else if(a==='delc'&&c){delCouple(c);sel={ids:[],cid:null}}
+ else if(a==='link'){var x=P(sel.ids[0]),y=P(sel.ids[1]);var cc2=link(x,y,document.getElementById('lt').value);sel={ids:[],cid:cc2.id}}
+ all(['new','sample','partner','parents','child','cchild','link'].indexOf(a)>=0)});
+pn.addEventListener('input',function(e){var f=e.target.getAttribute('data-f');if(!f)return;var p=P(sel.ids[0]);if(!p)return;var t=e.target;p[f]=t.type==='checkbox'?t.checked:(f==='age'?(t.value===''?'':+t.value):t.value);if(f==='me'&&t.checked)S.p.forEach(function(q){if(q!==p)q.me=false});save();render()});
+pn.addEventListener('change',function(e){var t=e.target,n=t.getAttribute('data-n'),c=t.getAttribute('data-c'),f=t.getAttribute('data-f');if(n){newDef[n]=t.value}else if(c&&sel.cid){C(sel.cid)[c]=t.value;save();render()}else if(f==='sex'||f==='me'){save();render()}});
+load();fit();panel();
+</script>
+</body>
+</html>
