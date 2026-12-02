@@ -9,6 +9,12 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1722;--panel:#18222f;--ink:#e6edf5;--mut:#93a3b8;--line:#d5dfeb;--acc:#3fc1b8;--bd:#2c3a4c;--fill:#18222f;--ref:#ffa94d;--refbg:#3b2a1a}}
 :root[data-theme="dark"]{color-scheme:dark;--bg:#0f1722;--panel:#18222f;--ink:#e6edf5;--mut:#93a3b8;--line:#d5dfeb;--acc:#3fc1b8;--bd:#2c3a4c;--fill:#18222f;--ref:#ffa94d;--refbg:#3b2a1a}
 *{box-sizing:border-box}
+:root[data-theme="light"]{color-scheme:light}
+[hidden]{display:none!important}
+.fm{position:absolute;z-index:3;background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.22);width:220px}
+.fm button{display:block;width:100%;text-align:left;margin:2px 0}.fm .h{font-size:12px;color:var(--mut);margin:2px 4px 6px}
+.bn{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:3;background:var(--acc);color:#fff;padding:8px 12px;border-radius:8px;font-size:13px;max-width:88%;display:flex;gap:10px;align-items:center}.bn button{margin:0;background:#fff;color:#14213d;border-color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-wrap:wrap;min-height:100vh}
 aside{width:320px;max-width:100%;background:var(--panel);border-right:1px solid var(--bd);padding:16px;overflow:auto}
@@ -33,70 +39,74 @@ svg text{fill:var(--ink);font-family:inherit}
 <body>
 <aside>
 <h1>Editor de genograma</h1>
-<p class="s">Arraste as pessoas para posicioná-las e arraste o fundo para mover a câmera. Zoom com a roda do mouse, pinça ou os botões do quadro. Clique para selecionar (Shift para selecionar duas). Clique na linha de um casal para selecioná-lo.</p>
-<div class="row"><button class="p" data-a="new">Nova pessoa</button><button data-a="sample">Exemplo</button></div>
-<div class="row"><button data-a="sort">Ordenar irmãos por idade</button><button class="d" data-a="clear">Limpar tudo</button></div>
+<p class="s">Arraste as pessoas para posicioná-las e arraste o fundo para mover a câmera. Zoom com a roda do mouse, pinça ou os botões do quadro. Clique em uma pessoa para selecioná-la: ao lado dela aparece o botão “Relacionar com…”, onde você escolhe a relação e depois clica na outra pessoa (Shift para selecionar duas). Arrastar uma pessoa para cima ou para baixo muda só a geração dela. Clique na linha de um casal para selecioná-lo.</p>
+<label>Aparência</label>
+<div class="row"><button data-th="light">☀ Claro</button><button data-th="dark">🌙 Escuro</button></div>
+<div class="row" style="margin-top:8px"><button class="p" data-a="new">Nova pessoa</button><button data-a="sample">Exemplo</button><button class="d" data-a="clear">Limpar tudo</button></div>
 <div id="panel"></div>
-<div class="leg">Quadrado = homem · círculo = mulher · X = falecido(a) · borda dupla laranja = pessoa de referência (só pode haver uma) · linha tracejada ao filho = adotivo(a). Os irmãos ficam do mais velho (esquerda) ao mais novo (direita) ao usar “Ordenar irmãos por idade”. As alterações ficam salvas neste navegador.</div>
+<div class="box"><b>Salvar imagem</b><p class="s" style="margin-top:4px">A imagem sai sempre com fundo branco e uma legenda no rodapé.</p><div class="row"><button class="p" data-a="jpg">Salvar JPEG</button><button class="p" data-a="pdf">Salvar PDF</button></div><p class="s" id="msg" role="status"></p></div>
+<div class="leg">Quadrado = homem · círculo = mulher · X = falecido(a) · borda dupla laranja = pessoa de referência (criada em “Nova pessoa”; só existe uma) · linha tracejada ao filho = adotivo(a). As alterações ficam salvas neste navegador.</div>
 </aside>
-<main><div class="zc"><button data-z="in" aria-label="Aproximar">+</button><button data-z="out" aria-label="Afastar">−</button><button data-z="fit">Ajustar à tela</button><button data-z="one">100%</button></div><svg id="cv" xmlns="http://www.w3.org/2000/svg"></svg></main>
+<main><div class="zc"><button data-z="in" aria-label="Aproximar">+</button><button data-z="out" aria-label="Afastar">−</button><button data-z="fit">Ajustar à tela</button><button data-z="one">100%</button></div><div class="fm" id="fm" hidden></div><div class="bn" id="bn" hidden></div><svg id="cv" xmlns="http://www.w3.org/2000/svg"></svg></main>
 <script>
 var R=28,GAP=170,TOP=70,ROM=['I','II','III','IV','V','VI','VII','VIII','IX','X'];
 var S={p:[],c:[],n:1},sel={ids:[],cid:null},drag=null,pan=null,view={x:40,y:20,k:1},cv=document.getElementById('cv'),pn=document.getElementById('panel');
 var NS='http://www.w3.org/2000/svg';
 function save(){try{localStorage.setItem('geno1',JSON.stringify(S))}catch(e){}}
-function load(){try{var d=localStorage.getItem('geno1');if(d){S=JSON.parse(d);var fm=false;S.p.forEach(function(q){if(q.me){if(fm)q.me=false;fm=true}})}}catch(e){}}
+function load(){try{var d=localStorage.getItem('geno1');if(d){S=JSON.parse(d);var fm=false;S.p.forEach(function(q){if(q.me){if(fm)q.me=false;fm=true}});}}catch(e){}}
 function P(id){return S.p.find(function(x){return x.id===id})}
 function C(id){return S.c.find(function(x){return x.id===id})}
 function nid(){return S.n++}
 function free(gen,x){var ok=false;while(!ok){ok=true;for(var i=0;i<S.p.length;i++){var q=S.p[i];if(q.gen===gen&&Math.abs(q.x-x)<100){x+=110;ok=false;break}}}return x}
-function addPerson(o){var p={id:nid(),name:o.name||'',sex:o.sex||'m',age:o.age===undefined?'':o.age,dead:!!o.dead,me:!!o.me,x:0,gen:o.gen||0,parent:null,kind:o.kind||'bio'};p.x=free(p.gen,o.x===undefined?100:o.x);S.p.push(p);return p}
-function link(a,b,t){var c={id:nid(),a:a.id,b:b.id,type:t||'m'};b.gen=a.gen;S.c.push(c);return c}
+function addPerson(o){var p={id:nid(),name:o.name||'',sex:o.sex||'m',dead:!!o.dead,me:!!o.me,x:0,gen:o.gen||0,parent:null,kind:o.kind||'bio'};p.x=free(p.gen,o.x===undefined?100:o.x);S.p.push(p);return p}
+function link(a,b,t){setGen(b,a.gen,a);var c={id:nid(),a:a.id,b:b.id,type:t||'m'};S.c.push(c);return c}
 function couplesOf(p){return S.c.filter(function(c){return c.a===p.id||c.b===p.id})}
-function addPartner(p,o){var q=addPerson({sex:p.sex==='m'?'f':'m',gen:p.gen,x:p.x+130,name:o&&o.name,age:o&&o.age});return link(p,q,'m')}
-function addChild(c,o){var a=P(c.a),b=P(c.b),mx=(a.x+b.x)/2;var k=addPerson({gen:a.gen+1,x:mx,sex:o.sex,kind:o.kind,name:o.name,age:o.age});k.parent=c.id;return k}
+function addPartner(p,o){var q=addPerson({sex:p.sex==='m'?'f':'m',gen:p.gen,x:p.x+130,name:o&&o.name});return link(p,q,'m')}
+function addChild(c,o){var a=P(c.a),b=P(c.b),mx=(a.x+b.x)/2;var k=addPerson({gen:Math.max(a.gen,b.gen)+1,x:mx,sex:o.sex,kind:o.kind,name:o.name});k.parent=c.id;return k}
 function addParents(p){if(p.parent)return;var f=addPerson({sex:'m',gen:p.gen-1,x:p.x-65}),m=addPerson({sex:'f',gen:p.gen-1,x:p.x+65});var c=link(f,m,'m');p.parent=c.id}
 function delPerson(p){S.c.filter(function(c){return c.a===p.id||c.b===p.id}).forEach(delCouple);S.p=S.p.filter(function(x){return x!==p})}
 function delCouple(c){S.p.forEach(function(k){if(k.parent===c.id)k.parent=null});S.c=S.c.filter(function(x){return x!==c})}
-function sortSib(){S.c.forEach(function(c){var ks=S.p.filter(function(k){return k.parent===c.id});if(ks.length<2)return;ks.sort(function(u,v){var a=u.age===''?-1:+u.age,b=v.age===''?-1:+v.age;return b-a});var mx=(P(c.a).x+P(c.b).x)/2,w=(ks.length-1)*110;ks.forEach(function(k,i){k.x=mx-w/2+i*110})})}
-function sample(){S={p:[],c:[],n:1};var av=addPerson({sex:'m',age:72,name:'Carlos',x:260}),avo=addPerson({sex:'f',age:70,name:'Lúcia',x:390,gen:0});var c1=link(av,avo,'m');
-var pai=addChild(c1,{sex:'m',age:46,name:'Marcos',kind:'bio'}),tia=addChild(c1,{sex:'f',age:42,name:'Rita',kind:'bio'});
-var mae=addPerson({sex:'f',age:44,name:'Ana',gen:1,x:pai.x+130});var c2=link(pai,mae,'d');
-var nova=addPerson({sex:'f',age:40,name:'Paula',gen:1,x:pai.x-130});var c3=link(pai,nova,'u');
-S.p.forEach(function(p){});var eu=addChild(c2,{sex:'f',age:18,name:'Eu',kind:'bio'});eu.me=true;addChild(c2,{sex:'m',age:21,name:'João',kind:'bio'});var ad=addChild(c3,{sex:'m',age:8,name:'Davi',kind:'adopt'});
-tia.dead=false;av.dead=true;sortSib();sel={ids:[],cid:null}}
+function sample(){S={p:[],c:[],n:1};var av=addPerson({sex:'m',name:'Carlos',x:260,dead:true}),avo=addPerson({sex:'f',name:'Lúcia',gen:0,x:390});var c1=link(av,avo,'m');
+var pai=addChild(c1,{sex:'m',name:'Marcos',kind:'bio'}),tia=addChild(c1,{sex:'f',name:'Rita',kind:'bio'});
+var mae=addPerson({sex:'f',name:'Ana',gen:1,x:pai.x+130});var c2=link(pai,mae,'d');
+var nova=addPerson({sex:'f',name:'Paula',gen:1,x:pai.x-130});var c3=link(pai,nova,'u');
+addChild(c2,{sex:'m',name:'João',kind:'bio'});var eu=addChild(c2,{sex:'f',name:'Eu',kind:'bio'});eu.me=true;addChild(c3,{sex:'m',name:'Davi',kind:'adopt'});sel={ids:[],cid:null}}
 
-function minGen(){var m=0;S.p.forEach(function(p){if(p.gen<m)m=p.gen});return m}
-function yOf(g){return (g-minGen())*GAP+TOP}
+function minGen(){var m=1e9;S.p.forEach(function(p){if(p.gen<m)m=p.gen});return S.p.length?m:0}
+function maxGen(){var m=-1e9;S.p.forEach(function(p){if(p.gen>m)m=p.gen});return S.p.length?m:0}
+function yOf(g){return g*GAP+TOP}
 function el(t,a,txt){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;return e}
-function ids(){var m={};var g={};S.p.forEach(function(p){(g[p.gen]=g[p.gen]||[]).push(p)});Object.keys(g).forEach(function(k){g[k].sort(function(a,b){return a.x-b.x}).forEach(function(p,i){m[p.id]=(ROM[+k-minGen()]||'?')+'-'+(i+1)})});return m}
 
+function cpath(a,b){var l=a.x<=b.x?a:b,r=l===a?b:a,yl=yOf(l.gen),yr=yOf(r.gen),mx=(l.x+r.x)/2;
+ if(yl===yr)return{pts:[[l.x+R,yl],[r.x-R,yl]],ax:mx,ay:yl,mx:mx,my:yl};
+ if(r.x-l.x>=2*R+30)return{pts:[[l.x+R,yl],[mx,yl],[mx,yr],[r.x-R,yr]],ax:mx,ay:Math.max(yl,yr),mx:(l.x+R+mx)/2,my:yl};
+ var u=yl<yr?l:r,w=u===l?r:l,yu=yOf(u.gen)+R,yw=yOf(w.gen)-R,ym=(yu+yw)/2,cx=(u.x+w.x)/2;
+ return{pts:[[u.x,yu],[u.x,ym],[w.x,ym],[w.x,yw]],ax:cx,ay:ym,mx:cx,my:ym}}
 function render(){
- cv.innerHTML='';var mg=minGen(),mxg=0,mxx=900;S.p.forEach(function(p){if(p.gen>mxg)mxg=p.gen;if(p.x+160>mxx)mxx=p.x+160});
+ cv.innerHTML='';var mg=minGen(),mxg=maxGen();
  
  for(var g=mg;g<=mxg;g++){cv.appendChild(el('line',{x1:-20000,x2:20000,y1:yOf(g),y2:yOf(g),stroke:'var(--bd)','stroke-dasharray':'2 6'}));cv.appendChild(el('text',{x:(14-view.x)/view.k,y:yOf(g)-8,'font-size':13/view.k,'font-weight':600,style:'fill:var(--mut)'},ROM[g-mg]||'?'))}
- S.c.forEach(function(c){var a=P(c.a),b=P(c.b);if(!a||!b)return;var l=a.x<b.x?a:b,r=a.x<b.x?b:a,y=yOf(a.gen),mx=(a.x+b.x)/2,on=sel.cid===c.id,col=on?'var(--acc)':'var(--line)',w=on?3:2;
-  cv.appendChild(el('line',{x1:l.x+R,x2:r.x-R,y1:y,y2:y,stroke:col,'stroke-width':w,'stroke-dasharray':c.type==='u'?'7 5':'none'}));
-  if(c.type==='s'||c.type==='d'){[0,c.type==='d'?9:null].forEach(function(o){if(o===null)return;cv.appendChild(el('line',{x1:mx-5+o-5,x2:mx+5+o-5,y1:y+13,y2:y-13,stroke:col,'stroke-width':2}))})}
-  var hit=el('line',{x1:l.x+R,x2:r.x-R,y1:y,y2:y,stroke:'transparent','stroke-width':16,style:'cursor:pointer'});hit.addEventListener('pointerdown',function(e){e.stopPropagation();sel={ids:[],cid:c.id};render();panel()});cv.appendChild(hit);
-  var ks=S.p.filter(function(k){return k.parent===c.id});if(!ks.length)return;var ky=yOf(ks[0].gen)-R,by=y+(ky-y)*.5,xs=ks.map(function(k){return k.x}).concat([mx]);
+ S.c.forEach(function(c){var a=P(c.a),b=P(c.b);if(!a||!b)return;var cp=cpath(a,b),on=sel.cid===c.id,col=on?'var(--acc)':'var(--line)',w=on?3:2,ps=cp.pts.map(function(q){return q[0]+','+q[1]}).join(' ');
+  cv.appendChild(el('polyline',{points:ps,fill:'none',stroke:col,'stroke-width':w,'stroke-linejoin':'round','stroke-dasharray':c.type==='u'?'7 5':'none'}));
+  if(c.type==='s'||c.type==='d'){[0,c.type==='d'?9:null].forEach(function(o){if(o===null)return;cv.appendChild(el('line',{x1:cp.mx-5+o-5,x2:cp.mx+5+o-5,y1:cp.my+13,y2:cp.my-13,stroke:col,'stroke-width':2}))})}
+  var hit=el('polyline',{points:ps,fill:'none',stroke:'transparent','stroke-width':16,style:'cursor:pointer'});hit.addEventListener('pointerdown',function(e){e.stopPropagation();menuOpen=false;sel={ids:[],cid:c.id};render();panel()});cv.appendChild(hit);
+  var ks=S.p.filter(function(k){return k.parent===c.id});if(!ks.length)return;var y=cp.ay,mx=cp.ax,ky=Math.min.apply(0,ks.map(function(k){return yOf(k.gen)}))-R,by=y+(ky-y)*.5,xs=ks.map(function(k){return k.x}).concat([mx]);
   cv.appendChild(el('line',{x1:mx,x2:mx,y1:y,y2:by,stroke:'var(--line)','stroke-width':2}));
   cv.appendChild(el('line',{x1:Math.min.apply(0,xs),x2:Math.max.apply(0,xs),y1:by,y2:by,stroke:'var(--line)','stroke-width':2}));
   ks.forEach(function(k){cv.appendChild(el('line',{x1:k.x,x2:k.x,y1:by,y2:yOf(k.gen)-R,stroke:'var(--line)','stroke-width':2,'stroke-dasharray':k.kind==='adopt'?'6 4':'none'}))})});
- var id=ids();
- S.p.forEach(function(p){var y=yOf(p.gen),on=sel.ids.indexOf(p.id)>=0,g=el('g',{style:'cursor:grab'}),st={fill:p.me?'var(--refbg)':'var(--fill)',stroke:on?'var(--acc)':(p.me?'var(--ref)':'var(--line)'),'stroke-width':on?4:(p.me?3:2)};
+ S.p.forEach(function(p){var y=yOf(p.gen),on=sel.ids.indexOf(p.id)>=0,g=el('g',{style:relMode&&relMode.t?'cursor:crosshair':'cursor:grab'}),st={fill:p.me?'var(--refbg)':'var(--fill)',stroke:on?'var(--acc)':(p.me?'var(--ref)':'var(--line)'),'stroke-width':on?4:(p.me?3:2)};
   function shape(d){if(p.sex==='m')return el('rect',Object.assign({x:p.x-R-d,y:y-R-d,width:2*(R+d),height:2*(R+d)},st));return el('circle',Object.assign({cx:p.x,cy:y,r:R+d},st))}
   if(p.me){var o=shape(7);o.setAttribute('fill','none');g.appendChild(o)}g.appendChild(shape(0));
   if(p.dead){[[-1,-1,1,1],[-1,1,1,-1]].forEach(function(d){g.appendChild(el('line',{x1:p.x+d[0]*(R+8),y1:y+d[1]*(R+8),x2:p.x+d[2]*(R+8),y2:y+d[3]*(R+8),stroke:'var(--line)','stroke-width':2}))})}
-  g.appendChild(el('text',{x:p.x,y:y+6,'text-anchor':'middle','font-size':17,'font-weight':600},p.age===''?'':p.age));
   g.appendChild(el('text',{x:p.x,y:y+R+22,'text-anchor':'middle','font-size':p.me?16:14,'font-weight':p.me?700:400,style:p.me?'fill:var(--ref)':''},p.name));
-  g.appendChild(el('text',{x:p.x-R-4,y:y-R-6,'text-anchor':'end','font-size':11,fill:'var(--mut)'},id[p.id]));
-  g.addEventListener('pointerdown',function(e){e.stopPropagation();var i=sel.ids.indexOf(p.id);if(e.shiftKey){if(i>=0)sel.ids.splice(i,1);else sel.ids=sel.ids.concat([p.id]).slice(-2)}else sel.ids=[p.id];sel.cid=null;drag={p:p,mg:mg,moved:false};try{cv.setPointerCapture(e.pointerId)}catch(x){}render();panel()});
-  cv.appendChild(g)});var w=el('g',{transform:'translate('+view.x+' '+view.y+') scale('+view.k+')'});while(cv.firstChild)w.appendChild(cv.firstChild);cv.appendChild(w)}
-cv.addEventListener('pointermove',function(e){if(pan){view.x=pan.vx+e.clientX-pan.sx;view.y=pan.vy+e.clientY-pan.sy;render();return}if(!drag)return;var r=cv.getBoundingClientRect(),x=(e.clientX-r.left-view.x)/view.k,y=(e.clientY-r.top-view.y)/view.k;drag.moved=true;drag.p.x=Math.max(R+20,Math.round(x/10)*10);drag.p.gen=Math.max(drag.mg-2,Math.round((y-TOP)/GAP)+drag.mg);render()});
+  g.addEventListener('pointerdown',function(e){e.stopPropagation();var src=relMode&&relMode.t?P(relMode.p):null;if(relMode&&relMode.t&&!src)relMode=null;
+   if(src){if(src===p)return;var er=relate(src,p,relMode.t);if(er){msg(er);toast(er);return}relMode=null;menuOpen=false;all(true);return}
+   menuOpen=false;var i=sel.ids.indexOf(p.id);if(e.shiftKey){if(i>=0)sel.ids.splice(i,1);else sel.ids=sel.ids.concat([p.id]).slice(-2)}else sel.ids=[p.id];sel.cid=null;drag={p:p,mg:mg,moved:false,cx:e.clientX,cy:e.clientY};cancelAnimationFrame(dragRaf);dragRaf=requestAnimationFrame(dragTick);try{cv.setPointerCapture(e.pointerId)}catch(x){}render();panel()});
+  cv.appendChild(g)});var w=el('g',{transform:'translate('+view.x+' '+view.y+') scale('+view.k+')'});while(cv.firstChild)w.appendChild(cv.firstChild);cv.appendChild(w);menu()}
+cv.addEventListener('pointermove',function(e){if(pan){view.x=pan.vx+e.clientX-pan.sx;view.y=pan.vy+e.clientY-pan.sy;render();return}if(!drag)return;drag.cx=e.clientX;drag.cy=e.clientY;drag.moved=true;moveDrag();render()});
 function endDrag(){pan=null;if(drag){drag=null;save();panel()}}
 cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
-cv.addEventListener('pointerdown',function(e){sel={ids:[],cid:null};pan={sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};try{cv.setPointerCapture(e.pointerId)}catch(x){}render();panel()});
+cv.addEventListener('pointerdown',function(e){menuOpen=false;sel={ids:[],cid:null};pan={sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y};try{cv.setPointerCapture(e.pointerId)}catch(x){}render();panel()});
 function zoomAt(cx,cy,f){var r=cv.getBoundingClientRect(),px=cx-r.left,py=cy-r.top,nk=Math.max(.2,Math.min(3,view.k*f));view.x=px-(px-view.x)*nk/view.k;view.y=py-(py-view.y)*nk/view.k;view.k=nk;render()}
 function fit(){var r=cv.getBoundingClientRect();if(!S.p.length){view={x:40,y:20,k:1};render();return}var x0=1e9,x1=-1e9,g0=1e9,g1=-1e9;S.p.forEach(function(p){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);g0=Math.min(g0,p.gen);g1=Math.max(g1,p.gen)});var ax=x0-R-60,bx=x1+R+60,ay=yOf(g0)-R-40,by=yOf(g1)+R+60,k=Math.max(.2,Math.min(r.width/(bx-ax),r.height/(by-ay),1.2));view={k:k,x:(r.width-(bx-ax)*k)/2-ax*k,y:(r.height-(by-ay)*k)/2-ay*k};render()}
 function out(){var r=cv.getBoundingClientRect();return S.p.some(function(p){var sx=p.x*view.k+view.x,sy=yOf(p.gen)*view.k+view.y;return sx<R||sy<R||sx>r.width-R||sy>r.height-R})}
@@ -106,7 +116,7 @@ cv.addEventListener('pointerdown',function(e){pts[e.pointerId]={x:e.clientX,y:e.
 cv.addEventListener('pointermove',function(e){if(!pts[e.pointerId])return;pts[e.pointerId]={x:e.clientX,y:e.clientY};var k=Object.keys(pts);if(k.length===2){e.stopImmediatePropagation();drag=null;pan=null;var a=pts[k[0]],b=pts[k[1]],d=Math.hypot(a.x-b.x,a.y-b.y);if(pd)zoomAt((a.x+b.x)/2,(a.y+b.y)/2,d/pd);pd=d}},true);
 function up(e){delete pts[e.pointerId];pd=0}
 cv.addEventListener('pointerup',up,true);cv.addEventListener('pointercancel',up,true);
-document.addEventListener('click',function(e){var z=e.target.getAttribute&&e.target.getAttribute('data-z');if(!z)return;var r=cv.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;if(z==='in')zoomAt(cx,cy,1.25);else if(z==='out')zoomAt(cx,cy,.8);else if(z==='fit')fit();else{view.k=1;view.x=40;view.y=20;render()}});
+document.addEventListener('click',function(e){var z=e.target.getAttribute&&e.target.getAttribute('data-z');if(!z)return;var r=cv.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;if(z==='in')zoomAt(cx,cy,1.25);else if(z==='out')zoomAt(cx,cy,.8);else if(z==='fit')fit();else{view.k=1;view.x=40;view.y=20+TOP-yOf(minGen());render()}});
 
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
 function opts(list,v){return list.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===v?' selected':'')+'>'+o[1]+'</option>'}).join('')}
@@ -114,19 +124,20 @@ var SX=[['m','Homem (quadrado)'],['f','Mulher (círculo)']],KD=[['bio','Biológi
 var newDef={sex:'m',kind:'bio'},clr=false;
 function panel(){var h='',p=sel.ids.length===1?P(sel.ids[0]):null,c=sel.cid?C(sel.cid):null;
  
- if(p){h+='<div class="box"><b>Pessoa selecionada</b><label>Nome</label><input type="text" data-f="name" value="'+esc(p.name)+'"><div class="row"><div><label>Idade</label><input type="number" min="0" data-f="age" value="'+esc(p.age)+'"></div><div><label>Sexo</label><select data-f="sex">'+opts(SX,p.sex)+'</select></div></div>'+
-  (p.parent?'<label>Filiação</label><select data-f="kind">'+opts(KD,p.kind)+'</select>':'')+'<label class="chk"><input type="checkbox" data-f="dead"'+(p.dead?' checked':'')+'> Falecido(a)</label><label class="chk"><input type="checkbox" data-f="me"'+(p.me?' checked':'')+'> Pessoa de referência</label>'+
-  '<button data-a="partner">+ Cônjuge</button><button data-a="child">+ Filho(a)</button>'+(p.parent?'':'<button data-a="parents">+ Pais</button>')+'<button class="d" data-a="delp">Excluir</button></div>'}
+ if(p){h+='<div class="box"><b>Pessoa selecionada</b>'+(p.me?' <span class="s">· pessoa de referência</span>':'')+'<label>Nome</label><input type="text" data-f="name" value="'+esc(p.name)+'"><label>Sexo</label><select data-f="sex">'+opts(SX,p.sex)+'</select>'+
+  (p.parent?'<label>Filiação</label><select data-f="kind">'+opts(KD,p.kind)+'</select>':'')+'<label class="chk"><input type="checkbox" data-f="dead"'+(p.dead?' checked':'')+'> Falecido(a)</label>'+
+  relUI(p)+'<button data-a="partner">+ Cônjuge</button><button data-a="child">+ Filho(a)</button>'+(p.parent?'':'<button data-a="parents">+ Pais</button>')+'<button class="d" data-a="delp">Excluir</button></div>'}
  else if(sel.ids.length===2){h+='<div class="box"><b>Duas pessoas selecionadas</b><label>Tipo de relação</label><select id="lt">'+opts(TP,'m')+'</select><button class="p" data-a="link">Unir como casal</button></div>'}
  else if(c){h+='<div class="box"><b>Casal selecionado</b><label>Tipo de relação</label><select data-c="type">'+opts(TP,c.type)+'</select><button class="p" data-a="cchild">+ Filho(a)</button><button class="d" data-a="delc">Desfazer casal</button></div>'}
- else h+='<p class="s" style="margin-top:12px">Selecione uma pessoa ou um casal para editar, ou crie uma nova pessoa.</p>';
- pn.innerHTML=h}
+ else h+='<p class="s" style="margin-top:12px">'+(S.p.some(function(q){return q.me})?'Selecione uma pessoa ou um casal para editar.':'Comece clicando em “Nova pessoa”: ela será a pessoa de referência do genograma.')+'</p>';
+ pn.innerHTML=h;topBtns();menu()}
 function all(a){if(a&&out())fit();save();render();panel()}
 document.addEventListener('click',function(e){var a=e.target.getAttribute&&e.target.getAttribute('data-a');if(!a)return;var p=sel.ids.length===1?P(sel.ids[0]):null,c=sel.cid?C(sel.cid):null;
- if(a==='new'){var q=addPerson({sex:newDef.sex,gen:minGen(),x:100});sel={ids:[q.id],cid:null}}
+ if(a==='jpg'||a==='pdf'){saveImg(a);return}
+ if(a==='new'){if(S.p.some(function(q){return q.me}))return;var q=addPerson({sex:newDef.sex,gen:minGen(),x:100,me:true});sel={ids:[q.id],cid:null}}
  else if(a==='sample'){sample()}
  else if(a==='clear'){if(!clr){clr=true;e.target.textContent='Confirmar: apagar tudo';setTimeout(function(){clr=false;e.target.textContent='Limpar tudo'},4000);return}clr=false;e.target.textContent='Limpar tudo';S={p:[],c:[],n:1};sel={ids:[],cid:null}}
- else if(a==='sort'){sortSib()}
+ else if(a==='rel'&&p){var oq=P(+document.getElementById('oth').value);if(oq){var er=relate(p,oq,document.getElementById('rel').value);if(er){msg(er);return}}}
  else if(a==='partner'&&p){var cc=addPartner(p);sel={ids:[],cid:cc.id}}
  else if(a==='parents'&&p){addParents(p)}
  else if(a==='child'&&p){var cs=couplesOf(p),cu=cs.length?cs[cs.length-1]:addPartner(p);var k=addChild(cu,newDef);sel={ids:[k.id],cid:null}}
@@ -134,10 +145,86 @@ document.addEventListener('click',function(e){var a=e.target.getAttribute&&e.tar
  else if(a==='delp'&&p){delPerson(p);sel={ids:[],cid:null}}
  else if(a==='delc'&&c){delCouple(c);sel={ids:[],cid:null}}
  else if(a==='link'){var x=P(sel.ids[0]),y=P(sel.ids[1]);var cc2=link(x,y,document.getElementById('lt').value);sel={ids:[],cid:cc2.id}}
- all(['new','sample','partner','parents','child','cchild','link'].indexOf(a)>=0)});
-pn.addEventListener('input',function(e){var f=e.target.getAttribute('data-f');if(!f)return;var p=P(sel.ids[0]);if(!p)return;var t=e.target;p[f]=t.type==='checkbox'?t.checked:(f==='age'?(t.value===''?'':+t.value):t.value);if(f==='me'&&t.checked)S.p.forEach(function(q){if(q!==p)q.me=false});save();render()});
-pn.addEventListener('change',function(e){var t=e.target,n=t.getAttribute('data-n'),c=t.getAttribute('data-c'),f=t.getAttribute('data-f');if(n){newDef[n]=t.value}else if(c&&sel.cid){C(sel.cid)[c]=t.value;save();render()}else if(f==='sex'||f==='me'){save();render()}});
+ all(['new','sample','partner','parents','child','cchild','link','rel'].indexOf(a)>=0)});
+pn.addEventListener('input',function(e){var f=e.target.getAttribute('data-f');if(!f)return;var p=P(sel.ids[0]);if(!p)return;var t=e.target;p[f]=t.type==='checkbox'?t.checked:t.value;save();render()});
+pn.addEventListener('change',function(e){var t=e.target,n=t.getAttribute('data-n'),c=t.getAttribute('data-c'),f=t.getAttribute('data-f');if(n){newDef[n]=t.value}else if(c&&sel.cid){C(sel.cid)[c]=t.value;save();render()}else if(f==='sex'){save();render()}});
+
+var LT={ink:'#14213d',mut:'#5b6b82',line:'#14213d',acc:'#0b7a75',bd:'#ccd5e0',fill:'#ffffff',ref:'#d9480f',refbg:'#ffe8d6'};
+var FF="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
+function setTheme(t){document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('genoTheme',t)}catch(e){}Array.prototype.forEach.call(document.querySelectorAll('[data-th]'),function(b){var on=b.getAttribute('data-th')===t;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})}
+document.addEventListener('click',function(e){var t=e.target.getAttribute&&e.target.getAttribute('data-th');if(t)setTheme(t)});
+function topBtns(){var b=document.querySelector('[data-a="new"]');if(!b)return;var has=S.p.some(function(q){return q.me});b.disabled=has;b.title=has?'A pessoa de referência já foi criada.':''}
+function msg(t){var m=document.getElementById('msg');m.textContent=t;clearTimeout(msg.t);msg.t=setTimeout(function(){m.textContent=''},5000)}
+function ico(g,k,x,y){var st={fill:'var(--fill)',stroke:'var(--line)','stroke-width':2};function ln(a,b,c,d,o){g.appendChild(el('line',Object.assign({x1:a,y1:b,x2:c,y2:d,stroke:'var(--line)','stroke-width':2},o||{})))}
+ if(k==='m'||k==='dead')g.appendChild(el('rect',Object.assign({x:x-10,y:y-10,width:20,height:20},st)));
+ if(k==='f')g.appendChild(el('circle',Object.assign({cx:x,cy:y,r:10},st)));
+ if(k==='dead'){ln(x-14,y-14,x+14,y+14);ln(x-14,y+14,x+14,y-14)}
+ if(k==='ref'){g.appendChild(el('circle',{cx:x,cy:y,r:10,fill:'var(--refbg)',stroke:'var(--ref)','stroke-width':3}));g.appendChild(el('circle',{cx:x,cy:y,r:16,fill:'none',stroke:'var(--ref)','stroke-width':3}))}
+ if(k.charAt(0)==='c'){ln(x-24,y,x+24,y,k==='cu'?{'stroke-dasharray':'7 5'}:{});if(k==='cs'||k==='cd')ln(x-10,y+13,x,y-13);if(k==='cd')ln(x-1,y+13,x+9,y-13)}
+ if(k==='bio'||k==='ad')ln(x,y-13,x,y+13,k==='ad'?{'stroke-dasharray':'6 4'}:{});
+ if(k==='gen')g.appendChild(el('text',{x:x,y:y+4,'text-anchor':'middle','font-size':13,'font-weight':700,style:'fill:var(--mut)'},'I, II'))}
+var LEG=[['m',['Quadrado = homem']],['f',['Círculo = mulher']],['dead',['X sobre o símbolo =','pessoa falecida']],['ref',['Borda dupla laranja =','pessoa de referência']],
+ ['cm',['Linha contínua entre o casal =','casamento']],['cu',['Linha tracejada entre o casal =','união estável']],['cs',['Uma barra (/) na linha do casal =','separação']],['cd',['Duas barras (//) na linha do casal =','divórcio']],
+ ['bio',['Linha contínua até o filho(a) =','filho(a) biológico(a)']],['ad',['Linha tracejada até o filho(a) =','filho(a) adotivo(a)']],['gen',['Algarismos romanos à esquerda =','gerações (de cima para baixo)']]];
+function exportSvg(){if(!S.p.length)return null;var x0=1e9,x1=-1e9,mxg=-1e9;S.p.forEach(function(p){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);mxg=Math.max(mxg,p.gen)});
+ var ax=x0-R-70,bx=x1+R+70,ay=yOf(minGen())-R-45,by=yOf(mxg)+R+50,W=Math.max(bx-ax,960),offx=(W-(bx-ax))/2,dh=by-ay,LH=50+Math.ceil(LEG.length/3)*40+10,H=dh+LH;
+ var ov=view,os=sel;view={x:offx-ax,y:-ay,k:1};sel={ids:[],cid:null};render();var inner=cv.innerHTML;view=ov;sel=os;render();
+ var g=el('g',{transform:'translate(0 '+dh+')'}),cw=(W-48)/3;g.appendChild(el('line',{x1:24,x2:W-24,y1:6,y2:6,stroke:'var(--bd)','stroke-width':1.5}));g.appendChild(el('text',{x:24,y:30,'font-size':14,'font-weight':700},'Legenda'));
+ LEG.forEach(function(it,i){var cx=24+(i%3)*cw,cy=52+Math.floor(i/3)*40;ico(g,it[0],cx+26,cy+8);it[1].forEach(function(t,j){g.appendChild(el('text',{x:cx+62,y:cy+4+j*15,'font-size':12.5},t))})});
+ var svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="'+FF+'"><style>text{fill:#14213d}</style><rect width="'+W+'" height="'+H+'" fill="#fff"/>'+inner+new XMLSerializer().serializeToString(g)+'</svg>';
+ svg=svg.replace(/var\(--(\w+)\)/g,function(m,k){return LT[k]||m}).replace(/&nbsp;/g,'&#160;');return{svg:svg,w:W,h:H}}
+function dl(b,n){var u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000)}
+function pdfFrom(jpg,w,h){var land=w>=h,PW=land?841.89:595.28,PH=land?595.28:841.89,m=24,k=Math.min((PW-2*m)/w,(PH-2*m)/h),dw=w*k,dh=h*k,x=(PW-dw)/2,y=PH-m-dh,enc=new TextEncoder(),parts=[],len=0,off=[];
+ function add(v){var u=typeof v==='string'?enc.encode(v):v;parts.push(u);len+=u.length}
+ function obj(n,b){off[n]=len;add(n+' 0 obj\n'+b+'\nendobj\n')}
+ add('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+ obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PW.toFixed(2)+' '+PH.toFixed(2)+'] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>');
+ var cs='q '+dw.toFixed(2)+' 0 0 '+dh.toFixed(2)+' '+x.toFixed(2)+' '+y.toFixed(2)+' cm /Im0 Do Q';obj(4,'<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream');
+ off[5]=len;add('5 0 obj\n<< /Type /XObject /Subtype /Image /Width '+w+' /Height '+h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.length+' >>\nstream\n');add(jpg);add('\nendstream\nendobj\n');
+ var xr=len,t='xref\n0 6\n0000000000 65535 f \n';for(var i=1;i<=5;i++)t+=('0000000000'+off[i]).slice(-10)+' 00000 n \n';add(t+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF');return new Blob(parts,{type:'application/pdf'})}
+function saveImg(kind){var o=exportSvg();if(!o){msg('Crie pelo menos uma pessoa antes de salvar.');return}
+ var s=Math.min(2,Math.sqrt(14e6/(o.w*o.h))),cw=Math.round(o.w*s),ch=Math.round(o.h*s),im=new Image();
+ im.onload=function(){var c=document.createElement('canvas');c.width=cw;c.height=ch;var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cw,ch);x.drawImage(im,0,0,cw,ch);
+  c.toBlob(function(b){if(!b){msg('Falha ao gerar a imagem.');return}if(kind==='jpg'){dl(b,'genograma.jpg');msg('JPEG salvo.')}else b.arrayBuffer().then(function(ab){dl(pdfFrom(new Uint8Array(ab),cw,ch),'genograma.pdf');msg('PDF salvo.')})},'image/jpeg',.92)};
+ im.onerror=function(){msg('Falha ao gerar a imagem.')};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(o.svg)}
+var th='light';try{th=localStorage.getItem('genoTheme')||'light'}catch(e){}setTheme(th);
+
+var relMode=null,menuOpen=false,dragRaf=0,REL=[['m','Casamento'],['u','União estável'],['s','Separação'],['d','Divórcio'],['cb','É filho(a) biológico(a) de'],['ca','É filho(a) adotivo(a) de'],['pb','É pai/mãe biológico(a) de'],['pa','É pai/mãe adotivo(a) de']];
+function comp(p){var seen={},q=[p],r=[];seen[p.id]=1;while(q.length){var u=q.pop();r.push(u);S.c.forEach(function(c){if(c.a!==u.id&&c.b!==u.id)return;var o=P(c.a===u.id?c.b:c.a);if(o&&!seen[o.id]){seen[o.id]=1;q.push(o)}})}return r}
+function setGen(p,g,ex){var d=g-p.gen;if(!d)return;var l=comp(p);if(ex&&l.indexOf(ex)>=0)return;l.forEach(function(u){u.gen+=d})}
+function bounds(p){var o=S.p.filter(function(q){return q!==p});if(!o.length)return[p.gen,p.gen];var gs=o.map(function(q){return q.gen}),lo=Math.min.apply(0,gs)-1,hi=Math.max.apply(0,gs)+1;
+ if(p.parent){var c=C(p.parent),a=c&&P(c.a),b=c&&P(c.b);if(a&&b)lo=Math.max(lo,Math.max(a.gen,b.gen)+1)}
+ couplesOf(p).forEach(function(c){var ks=S.p.filter(function(k){return k.parent===c.id});if(ks.length)hi=Math.min(hi,Math.min.apply(0,ks.map(function(k){return k.gen}))-1)});
+ return lo>hi?[p.gen,p.gen]:[lo,hi]}
+function moveDrag(){var r=cv.getBoundingClientRect(),x=(drag.cx-r.left-view.x)/view.k,y=(drag.cy-r.top-view.y)/view.k,b=bounds(drag.p);drag.p.x=Math.round(x/10)*10;drag.p.gen=Math.max(b[0],Math.min(b[1],Math.round((y-TOP)/GAP)))}
+function dragTick(){if(!drag){dragRaf=0;return}if(drag.moved){var r=cv.getBoundingClientRect(),m=80,dx=0,dy=0;
+ function f(d){return Math.ceil(Math.min(2.5,d/m)*12)}
+ if(drag.cx<r.left+m)dx=f(r.left+m-drag.cx);else if(drag.cx>r.right-m)dx=-f(drag.cx-(r.right-m));
+ if(drag.cy<r.top+m)dy=f(r.top+m-drag.cy);else if(drag.cy>r.bottom-m)dy=-f(drag.cy-(r.bottom-m));
+ if(dx||dy){view.x+=dx;view.y+=dy;moveDrag();render()}}dragRaf=requestAnimationFrame(dragTick)}
+function isDesc(x,anc,n){n=n||0;if(!x||!x.parent||n>40)return false;var c=C(x.parent);if(!c)return false;return [c.a,c.b].some(function(id){return id===anc.id||isDesc(P(id),anc,n+1)})}
+function relate(p,q,t){if(p===q)return 'Escolha outra pessoa.';
+ if(t.length===1){var ex=S.c.find(function(c){return(c.a===p.id&&c.b===q.id)||(c.a===q.id&&c.b===p.id)});if(ex){ex.type=t;sel={ids:[],cid:ex.id}}else{var cc=link(p,q,t);sel={ids:[],cid:cc.id}}return ''}
+ var ch=t.charAt(0)==='c'?p:q,par=t.charAt(0)==='c'?q:p,kind=t.charAt(1)==='a'?'adopt':'bio';
+ if(isDesc(par,ch))return 'Não dá: a pessoa viraria ancestral de si mesma.';
+ var cs=couplesOf(par),cu=cs.length?cs[cs.length-1]:null;if(cu&&(cu.a===ch.id||cu.b===ch.id))return 'Essas pessoas já são um casal; não podem ser pai/mãe e filho(a).';
+ if(!cu)cu=addPartner(par);ch.parent=cu.id;ch.kind=kind;setGen(ch,par.gen+1);sel={ids:[ch.id],cid:null};return ''}
+function relUI(p){var o=S.p.filter(function(q){return q!==p});if(!o.length)return '';var mg=minGen();return '<label>Relacionar com outra pessoa</label><select id="rel">'+opts(REL,'m')+'</select><select id="oth" style="margin-top:4px">'+o.map(function(q){return '<option value="'+q.id+'">'+(esc(q.name)||'(sem nome)')+' · geração '+(ROM[q.gen-mg]||'?')+'</option>'}).join('')+'</select><button class="p" data-a="rel">Criar relação</button><br>'}
+function nm(q){return esc(q.name)||'(sem nome)'}
+function toast(t){var b=document.getElementById('bn');b.hidden=false;b.removeAttribute('data-k');b.textContent=t;clearTimeout(toast.t);toast.t=setTimeout(function(){b.removeAttribute('data-k');menu()},3500)}
+function menu(){var fm=document.getElementById('fm'),bn=document.getElementById('bn'),src=relMode&&relMode.t?P(relMode.p):null;
+ if(src){var lb=(REL.find(function(o){return o[0]===relMode.t})||['',''])[1],k='r'+src.id+relMode.t+src.name;if(bn.getAttribute('data-k')!==k){bn.setAttribute('data-k',k);bn.innerHTML='<span><b>'+nm(src)+'</b> · '+lb+' → clique na outra pessoa</span><button data-mx="cancel">Cancelar</button>'}bn.hidden=false}
+ else if(bn.getAttribute('data-k')){bn.hidden=true;bn.removeAttribute('data-k')}
+ var p=sel.ids.length===1?P(sel.ids[0]):null;if(!p||src||S.p.length<2||(drag&&drag.moved)){fm.hidden=true;return}
+ var key=(menuOpen?'o':'c')+p.id+(menuOpen?p.name:'');
+ if(fm.getAttribute('data-k')!==key){fm.setAttribute('data-k',key);fm.innerHTML=menuOpen?'<div class="h">Relação de <b>'+nm(p)+'</b> com outra pessoa:</div>'+REL.map(function(o){return '<button data-mt="'+o[0]+'">'+o[1]+'</button>'}).join('')+'<button data-mx="close">Fechar</button>':'<button class="p" data-mx="open">🔗 Relacionar com…</button>'}
+ fm.hidden=false;var r=cv.getBoundingClientRect(),sx=p.x*view.k+view.x,sy=yOf(p.gen)*view.k+view.y,off=(R+16)*view.k,w=fm.offsetWidth,h=fm.offsetHeight,l=sx+off,t=sy-R*view.k;
+ if(l+w>r.width-8)l=sx-off-w;l=Math.max(8,l);t=Math.max(8,Math.min(t,r.height-h-8));fm.style.left=l+'px';fm.style.top=t+'px'}
+document.getElementById('fm').addEventListener('click',function(e){var t=e.target.closest('button');if(!t)return;var mt=t.getAttribute('data-mt'),mx=t.getAttribute('data-mx');if(mx==='open')menuOpen=true;else if(mx==='close')menuOpen=false;else if(mt){relMode={p:sel.ids[0],t:mt};menuOpen=false;render()}menu()});
+document.getElementById('bn').addEventListener('click',function(e){if(e.target.closest('[data-mx="cancel"]')){relMode=null;render()}});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&(relMode||menuOpen)){relMode=null;menuOpen=false;render()}});
 load();fit();panel();
 </script>
 </body>
 </html>
+
